@@ -1,6 +1,6 @@
 [package]
 name = "d2-morgeth-kick-desktop"
-version = "0.3.7"
+version = "0.3.8"
 description = "Lightweight calibration and action runner for D2 Morgeth Kick"
 authors = ["D2 Morgeth Kick contributors"]
 license = "MIT"
@@ -11,6 +11,13 @@ rust-version = "1.77.2"
 [lib]
 name = "d2_morgeth_kick_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "d2-morgeth-kick-desktop"
+path = "src/main.rs"
+# 该 bin 嵌入 requireAdministrator Manifest，测试桩无法在非提升的 CI 中启动；
+# bin 本身没有单元测试，因此只让 cargo test 运行 lib 测试。
+test = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

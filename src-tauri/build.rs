@@ -32,5 +32,11 @@ fn main() {
     println!("cargo:rustc-env=BUILD_TIMESTAMP={}", build_timestamp());
     println!("cargo:rerun-if-changed=.git/HEAD");
     println!("cargo:rerun-if-changed=.git/refs");
-    tauri_build::build()
+    println!("cargo:rerun-if-changed=app.manifest");
+
+    // 通过 Tauri 2 官方 WindowsAttributes::app_manifest() 嵌入 app.manifest，
+    // 让 Release EXE 在启动时触发 UAC 提权请求（requireAdministrator）。
+    let windows = tauri_build::WindowsAttributes::new().app_manifest(include_str!("app.manifest"));
+    let attributes = tauri_build::Attributes::new().windows_attributes(windows);
+    tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

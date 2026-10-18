@@ -13,7 +13,7 @@
 
 D2 Morgeth Kick 是一款针对命运2的自动化获取征服战利品工具。它基于D2-Ogre-Kick项目重构，优化了底层架构，安装体积更小，具有可视化UI交互界面。
 
-[打开产品门户](https://migo-ovo.github.io/D2-Morgeth-Kick/) · [GitHub 下载 v0.3.4](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.4-Windows-x64-setup.exe) · [夸克网盘下载](https://pan.quark.cn/s/69e59cd59e04)
+[打开产品门户](https://migo-ovo.github.io/D2-Morgeth-Kick/) · [GitHub 下载 v0.3.8](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.8-Windows-x64-setup.exe) · [夸克网盘下载](https://pan.quark.cn/s/69e59cd59e04)
 
 反馈与交流：QQ群 **1104108070**
 
@@ -40,9 +40,10 @@ D2 Morgeth Kick 是一款针对命运2的自动化获取征服战利品工具。
 ## 运行条件
 
 - 64 位 Windows 10 或 Windows 11
+- 启动时需在 Windows UAC 提示中允许管理员权限
 - WebView2 Runtime，大多数 Windows 10/11 系统已经安装
 - Destiny 2 使用无边框或窗口模式，以便程序读取客户区尺寸
-- 游戏与 D2 Morgeth Kick 使用相同的 Windows 完整性级别
+- 游戏无需管理员权限；应用以管理员权限运行，可向普通或管理员权限的游戏发送输入
 
 序列依赖游戏内按键、FOV、灵敏度和配装。首次使用前请逐项核对设置，并在可控场景中校准。FOV 会改变画面视野，但固定世界方向的相对鼠标转向量保持不变；实际落点仍建议在游戏内微调。
 
@@ -63,12 +64,14 @@ D2 Morgeth Kick 是一款针对命运2的自动化获取征服战利品工具。
 
 | 渠道 | 下载 | 说明 |
 | --- | --- | --- |
-| GitHub Release | [下载 v0.3.4 安装包](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.4-Windows-x64-setup.exe) | 官方发布与应用内更新来源 |
+| GitHub Release | [下载 v0.3.8 安装包](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.8-Windows-x64-setup.exe) | 官方发布与应用内更新来源 |
 | 夸克网盘 | [打开分享链接](https://pan.quark.cn/s/69e59cd59e04) | 手动下载备用渠道 |
 
-安装包文件名包含版本号：`D2-Morgeth-Kick-v0.3.4-Windows-x64-setup.exe`。运行安装程序后从开始菜单启动 D2 Morgeth Kick。
+安装包文件名包含版本号：`D2-Morgeth-Kick-v0.3.8-Windows-x64-setup.exe`。运行安装程序后从开始菜单启动 D2 Morgeth Kick。
 
 Windows 可能会在首次运行未签名安装包时显示 SmartScreen 提示。请核对下载地址是否属于本仓库，再决定是否继续。
+
+D2 Morgeth Kick 以管理员权限运行，因此从开始菜单或桌面快捷方式启动时会显示 UAC 授权窗口；安装程序本身仍按当前用户安装，不需要管理员权限。
 
 ### 更新
 
