@@ -7,10 +7,14 @@ mod runtime;
 mod system;
 
 use std::sync::{atomic::Ordering, Arc};
-use tauri::{Emitter, Manager, PhysicalPosition, Position, State};
+use tauri::{
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton as TrayMouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    Emitter, Manager, PhysicalPosition, Position, State,
+};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-use config::{AppConfig, HotkeyBinding, HotkeyConfig, HotkeyRole, MouseShortcut};
+use config::{AppConfig, CloseAction, HotkeyBinding, HotkeyConfig, HotkeyRole, MouseShortcut};
 use diagnostics::{DiagnosticEvent, DiagnosticsExportResult, EnvironmentInfo, HotkeyStatusEntry};
 use input::InputProbeResult;
 use runtime::{AppState, RuntimeSnapshot, RuntimeStatus};
@@ -481,6 +485,92 @@ fn restart_after_update(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) 
     app.restart();
 }
 
+fn show_main_window(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(true) {
+        if let Some(state) = app.try_state::<Arc<AppState>>() {
+            state.diagnostics.info(
+                "window",
+                "window.restore_from_tray",
+                "主窗口已从系统托盘恢复",
+            );
+        }
+    }
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+fn hide_main_window_to_tray(app: &tauri::AppHandle, state: &Arc<AppState>) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    window.hide().map_err(|error| error.to_string())?;
+    state.diagnostics.info(
+        "window",
+        "window.hide_to_tray",
+        "主窗口已最小化到系统托盘",
+    );
+    Ok(())
+}
+
+fn quit_application(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<Arc<AppState>>() {
+        state.cancel.store(true, Ordering::Release);
+        release_configured_inputs(state.inner());
+        state.diagnostics.info("app", "app.exit", "程序退出");
+    }
+    app.exit(0);
+}
+
+#[tauri::command]
+fn hide_to_tray(app: tauri::AppHandle, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+    hide_main_window_to_tray(&app, state.inner())
+}
+
+#[tauri::command]
+fn exit_app(app: tauri::AppHandle) {
+    quit_application(&app);
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show_item = MenuItem::with_id(app, "tray_show", "显示主窗口", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "tray_quit", "退出程序", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_item, &separator, &quit_item])?;
+
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .tooltip("D2 Morgeth Kick")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "tray_show" => show_main_window(app),
+            "tray_quit" => quit_application(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: TrayMouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+            | TrayIconEvent::DoubleClick {
+                button: TrayMouseButton::Left,
+                ..
+            } => show_main_window(tray.app_handle()),
+            _ => {}
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app)?;
+    Ok(())
+}
+
 fn spawn_mouse_hotkey_monitor(app: tauri::AppHandle, state: Arc<AppState>) {
     std::thread::spawn(move || {
         let mut previous = input::polled_mouse_buttons();
@@ -783,6 +873,7 @@ pub fn run() {
             let hotkeys = config.hotkeys.clone();
             let state = Arc::new(AppState::with_hub(config, hub));
             app.manage(Arc::clone(&state));
+            setup_tray(app)?;
             spawn_mouse_hotkey_monitor(app.handle().clone(), Arc::clone(&state));
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -809,13 +900,27 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "main"
-                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
-            {
-                let state = window.state::<Arc<AppState>>().inner().clone();
-                state.cancel.store(true, Ordering::Release);
-                release_configured_inputs(&state);
-                window.app_handle().exit(0);
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    let state = window.state::<Arc<AppState>>().inner().clone();
+                    let close_action = state
+                        .config
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .close_action;
+                    match close_action {
+                        CloseAction::Exit => quit_application(window.app_handle()),
+                        CloseAction::Tray => {
+                            api.prevent_close();
+                            let _ = hide_main_window_to_tray(window.app_handle(), &state);
+                        }
+                        CloseAction::Ask => {
+                            api.prevent_close();
+                            show_main_window(window.app_handle());
+                            let _ = window.app_handle().emit("close-requested", ());
+                        }
+                    }
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -827,6 +932,8 @@ pub fn run() {
             stop_sequence,
             set_hotkey_capture_active,
             set_overlay_visible,
+            hide_to_tray,
+            exit_app,
             prepare_for_update,
             cancel_update_preparation,
             restart_after_update,

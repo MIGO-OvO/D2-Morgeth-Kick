@@ -19,6 +19,14 @@ pub enum FirstAimMode {
     Hipfire,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CloseAction {
+    Ask,
+    Tray,
+    Exit,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TimingConfig {
@@ -293,6 +301,7 @@ pub struct AppConfig {
     pub overlay_visible: bool,
     pub overlay_opacity: f64,
     pub usage_guide_seen: bool,
+    pub close_action: CloseAction,
 }
 
 impl Default for AppConfig {
@@ -320,6 +329,7 @@ impl Default for AppConfig {
             overlay_visible: true,
             overlay_opacity: 0.88,
             usage_guide_seen: false,
+            close_action: CloseAction::Ask,
         }
     }
 }
@@ -679,5 +689,29 @@ mod tests {
             "悬浮窗透明度必须在 30% 到 100% 之间"
         );
         assert!(fully_visible.validate().is_ok());
+    }
+
+    #[test]
+    fn close_action_defaults_and_round_trips() {
+        let defaults = AppConfig::default();
+        assert_eq!(defaults.close_action, CloseAction::Ask);
+
+        let legacy: AppConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.close_action, CloseAction::Ask);
+
+        for (action, expected_json) in [
+            (CloseAction::Ask, "ask"),
+            (CloseAction::Tray, "tray"),
+            (CloseAction::Exit, "exit"),
+        ] {
+            let config = AppConfig {
+                close_action: action,
+                ..AppConfig::default()
+            };
+            let value = serde_json::to_value(&config).unwrap();
+            assert_eq!(value["closeAction"], expected_json);
+            let decoded: AppConfig = serde_json::from_value(value).unwrap();
+            assert_eq!(decoded.close_action, action);
+        }
     }
 }

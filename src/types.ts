@@ -1,5 +1,6 @@
 export type ResolutionMode = "auto" | "manual";
 export type FirstAimMode = "ads" | "hipfire";
+export type CloseAction = "ask" | "tray" | "exit";
 export type RuntimeStatus =
   | "ready"
   | "running"
@@ -59,6 +60,7 @@ export interface AppConfig {
   overlayVisible: boolean;
   overlayOpacity: number;
   usageGuideSeen: boolean;
+  closeAction: CloseAction;
 }
 
 export interface AppliedOffsets {

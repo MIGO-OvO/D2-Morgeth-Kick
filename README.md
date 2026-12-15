@@ -13,7 +13,7 @@
 
 D2 Morgeth Kick 是一款针对命运2的自动化获取征服战利品工具。它基于D2-Ogre-Kick项目重构，优化了底层架构，安装体积更小，具有可视化UI交互界面。
 
-[打开产品门户](https://migo-ovo.github.io/D2-Morgeth-Kick/) · [GitHub 下载 v0.3.8](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.8-Windows-x64-setup.exe) · [夸克网盘下载](https://pan.quark.cn/s/69e59cd59e04)
+[打开产品门户](https://migo-ovo.github.io/D2-Morgeth-Kick/) · [GitHub 下载 v0.3.9](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.9-Windows-x64-setup.exe) · [夸克网盘下载](https://pan.quark.cn/s/69e59cd59e04)
 
 反馈与交流：QQ群 **1104108070**
 
@@ -34,6 +34,7 @@ D2 Morgeth Kick 是一款针对命运2的自动化获取征服战利品工具。
 - 中止、报错或退出时释放已按下的键盘与鼠标输入。
 - 按 `destiny2.exe` 进程绑定的点击穿透悬浮窗：仅在游戏位于前台时显示，实时跟随客户区中上位置，并可调整透明度。
 - 主窗口使用与现有控制台风格一致的自定义标题栏，支持自由缩放和最大化；内容会按窗口宽度与 Windows 显示缩放比例自动重排，并在空间不足时提供滚动。
+- 支持最小化到系统托盘（含自定义标题栏托盘按钮与托盘菜单），并在关闭主窗口时询问是否最小化到托盘或直接退出（可记住选择并在底部“关闭”设置中修改）。
 - 主窗口支持浅色和深色模式，默认跟随 Windows。
 - 启动完成后自动检查 GitHub Release，并在长时间运行时每 12 小时复查；支持稍后提醒、跳过版本和签名验证后的一键更新。
 
@@ -64,10 +65,10 @@ D2 Morgeth Kick 是一款针对命运2的自动化获取征服战利品工具。
 
 | 渠道 | 下载 | 说明 |
 | --- | --- | --- |
-| GitHub Release | [下载 v0.3.8 安装包](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.8-Windows-x64-setup.exe) | 官方发布与应用内更新来源 |
+| GitHub Release | [下载 v0.3.9 安装包](https://github.com/MIGO-OvO/D2-Morgeth-Kick/releases/latest/download/D2-Morgeth-Kick-v0.3.9-Windows-x64-setup.exe) | 官方发布与应用内更新来源 |
 | 夸克网盘 | [打开分享链接](https://pan.quark.cn/s/69e59cd59e04) | 手动下载备用渠道 |
 
-安装包文件名包含版本号：`D2-Morgeth-Kick-v0.3.8-Windows-x64-setup.exe`。运行安装程序后从开始菜单启动 D2 Morgeth Kick。
+安装包文件名包含版本号：`D2-Morgeth-Kick-v0.3.9-Windows-x64-setup.exe`。运行安装程序后从开始菜单启动 D2 Morgeth Kick。
 
 Windows 可能会在首次运行未签名安装包时显示 SmartScreen 提示。请核对下载地址是否属于本仓库，再决定是否继续。
 

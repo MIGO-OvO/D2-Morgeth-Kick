@@ -72,6 +72,7 @@ export const defaultConfig: AppConfig = {
   overlayVisible: true,
   overlayOpacity: 0.88,
   usageGuideSeen: false,
+  closeAction: "ask",
 };
 
 export const defaultRuntime: RuntimeSnapshot = {
@@ -100,6 +101,7 @@ let mockConfig = structuredClone(defaultConfig);
 let mockRuntime = structuredClone(defaultRuntime);
 const mockListeners = new Set<(value: RuntimeSnapshot) => void>();
 const mockConfigListeners = new Set<(value: AppConfig) => void>();
+const mockCloseListeners = new Set<() => void>();
 let mockTimer: number | undefined;
 
 function emitMock(next: RuntimeSnapshot) {
@@ -271,6 +273,23 @@ export async function toggleMaximizeWindow(): Promise<void> {
 
 export async function closeWindow(): Promise<void> {
   if (isTauri()) await getCurrentWindow().close();
+  else mockCloseListeners.forEach((listener) => listener());
+}
+
+export async function hideToTray(): Promise<void> {
+  if (isTauri()) await invoke("hide_to_tray");
+}
+
+export async function exitApp(): Promise<void> {
+  if (isTauri()) await invoke("exit_app");
+}
+
+export async function onCloseRequested(listener: () => void): Promise<UnlistenFn> {
+  if (isTauri()) {
+    return listen("close-requested", () => listener());
+  }
+  mockCloseListeners.add(listener);
+  return () => mockCloseListeners.delete(listener);
 }
 
 export async function onRuntimeState(

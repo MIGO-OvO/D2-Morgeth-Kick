@@ -12,17 +12,19 @@ import {
 import {
   calculateAppliedOffsets,
   checkForAppUpdate,
-  closeWindow,
   defaultConfig,
   defaultRuntime,
   detectResolution,
   errorText,
+  exitApp,
   getAppVersion,
   getConfig,
   getRuntimeSnapshot,
+  hideToTray,
   installAppUpdate,
   minimizeWindow,
   nativePing,
+  onCloseRequested,
   onRuntimeState,
   saveConfig,
   setHotkeyCaptureActive,
@@ -38,6 +40,7 @@ import { Icon } from "./icon";
 import type {
   AppConfig,
   BackendHandshakeState,
+  CloseAction,
   GameKeyConfig,
   HotkeyConfig,
   ResolutionInfo,
@@ -62,7 +65,7 @@ import morgethLogo from "../portal/morgeth-logo.png";
 type WorkspaceTab = "display" | "aim" | "timing";
 type TimingGroup = "entry" | "finish";
 type SaveState = "idle" | "saving" | "saved" | "error";
-type OpenPanel = "guide" | "keys" | "diagnostics" | null;
+type OpenPanel = "guide" | "keys" | "diagnostics" | "close" | "close-settings" | null;
 type UpdatePhase = "idle" | "checking" | "current" | "available" | "downloading" | "installing" | "error";
 
 interface UpdateNotice {
@@ -125,6 +128,77 @@ const statusLabels: Record<RuntimeStatus, string> = {
   aborted: "已中止",
   error: "发生错误",
 };
+
+const closeActionLabels: Record<CloseAction, string> = {
+  ask: "每次询问",
+  tray: "最小化到托盘",
+  exit: "直接退出",
+};
+
+const closeActionOptions: Array<{ value: CloseAction; title: string; description: string }> = [
+  {
+    value: "ask",
+    title: "每次询问",
+    description: "点击关闭按钮或按 Alt+F4 时弹出确认框，可临时选择最小化到托盘或退出。",
+  },
+  {
+    value: "tray",
+    title: "最小化到托盘",
+    description: "隐藏主窗口到系统托盘继续运行，全局热键与悬浮窗保持可用。",
+  },
+  {
+    value: "exit",
+    title: "直接退出程序",
+    description: "立即中止当前动作序列、释放已按下的按键并完全退出。",
+  },
+];
+
+interface CloseConfirmDialogProps {
+  running: boolean;
+  updateBusy: boolean;
+  onCancel: () => void;
+  onConfirm: (choice: "tray" | "exit", remember: boolean) => void;
+}
+
+function CloseConfirmDialog({ running, updateBusy, onCancel, onConfirm }: CloseConfirmDialogProps) {
+  const [remember, setRemember] = useState(false);
+
+  return (
+    <AppDialog
+      title="关闭主窗口"
+      description="选择点击关闭按钮时的操作。最小化到托盘后，全局热键与悬浮窗仍会保持工作。"
+      onClose={onCancel}
+    >
+      {running ? (
+        <div className="settings-warning" role="status">
+          当前动作序列正在运行：退出程序会立即中止并释放按键；最小化到托盘会继续在后台执行。
+        </div>
+      ) : updateBusy ? (
+        <div className="dialog-note">正在下载或安装更新，建议最小化到托盘等待完成。</div>
+      ) : null}
+      <div className="close-dialog-body">
+        <label className="remember-checkbox">
+          <input
+            type="checkbox"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+          />
+          <span>
+            <strong>记住我的选择，下次不再询问</strong>
+            <small>之后可随时在底部“关闭”设置中修改。</small>
+          </span>
+        </label>
+      </div>
+      <div className="dialog-actions close-dialog-actions">
+        <button className="button secondary" type="button" onClick={onCancel}>取消</button>
+        <button className="button danger" type="button" onClick={() => onConfirm("exit", remember)}>退出程序</button>
+        <button className="button primary" type="button" onClick={() => onConfirm("tray", remember)}>
+          <Icon name="tray" />最小化到托盘
+        </button>
+      </div>
+    </AppDialog>
+  );
+}
 
 interface AppDialogProps {
   title: string;
@@ -769,6 +843,7 @@ export default function App() {
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
+    let unlistenClose: (() => void) | undefined;
     void getAppVersion().then(setAppVersion).catch(() => undefined);
     // 原生后端握手：正式构建中失败（例如脱离 Tauri 运行）会禁用动作执行，
     // 绝不静默进入前端模拟模式。
@@ -814,7 +889,13 @@ export default function App() {
         setError(next.message);
       }
     }).then((dispose) => { unlisten = dispose; });
-    return () => unlisten?.();
+    onCloseRequested(() => {
+      setOpenPanel("close");
+    }).then((dispose) => { unlistenClose = dispose; });
+    return () => {
+      unlisten?.();
+      unlistenClose?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -996,8 +1077,52 @@ export default function App() {
       overlayVisible: current.overlayVisible,
       overlayOpacity: current.overlayOpacity,
       usageGuideSeen: current.usageGuideSeen,
+      closeAction: current.closeAction,
     }));
     setSelectedVector("first");
+  };
+  const handleHideToTray = async () => {
+    try {
+      await hideToTray();
+    } catch (reason) {
+      setError(errorText(reason));
+    }
+  };
+  const handleWindowClose = () => {
+    if (config.closeAction === "ask") {
+      setOpenPanel("close");
+      return;
+    }
+    if (config.closeAction === "tray") {
+      void handleHideToTray();
+      return;
+    }
+    void exitApp();
+  };
+  const handleConfirmClose = async (choice: "tray" | "exit", remember: boolean) => {
+    if (remember) {
+      const nextConfig: AppConfig = { ...config, closeAction: choice };
+      setConfig(nextConfig);
+      await saveConfig(nextConfig).catch(() => undefined);
+    }
+    setOpenPanel(null);
+    if (choice === "tray") {
+      await handleHideToTray();
+      return;
+    }
+    await exitApp();
+  };
+  const updateCloseAction = (action: CloseAction) => {
+    const nextConfig: AppConfig = { ...config, closeAction: action };
+    setConfig(nextConfig);
+    setSaveState("saving");
+    void saveConfig(nextConfig)
+      .then(() => setSaveState("saved"))
+      .catch((reason: unknown) => {
+        console.error("Failed to save close action", reason);
+        setSaveState("error");
+        setError(errorText(reason));
+      });
   };
   const resetKeyBindings = () => {
     updateConfig("hotkeys", structuredClone(defaultConfig.hotkeys));
@@ -1111,9 +1236,10 @@ export default function App() {
             <Icon name="play" />启动 <kbd>{formatHotkey(config.hotkeys.start)}</kbd>
           </button>
           <div className="window-controls" aria-label="窗口控制">
+            <button type="button" className="window-tray" onClick={() => void handleHideToTray()} aria-label="最小化到托盘" title="最小化到托盘"><Icon name="tray" /></button>
             <button type="button" onClick={() => void minimizeWindow()} aria-label="最小化" title="最小化"><Icon name="minimize" /></button>
             <button type="button" onClick={() => void toggleMaximizeWindow()} aria-label="最大化或还原" title="最大化或还原"><Icon name="maximize" /></button>
-            <button className="window-close" type="button" onClick={() => void closeWindow()} aria-label="关闭" title="关闭"><Icon name="close" /></button>
+            <button className="window-close" type="button" onClick={handleWindowClose} aria-label="关闭" title="关闭"><Icon name="close" /></button>
           </div>
         </div>
       </header>
@@ -1305,6 +1431,7 @@ export default function App() {
         <div className="footer-actions">
           <button className="guide-button" type="button" onClick={() => setOpenPanel("guide")}><Icon name="help" />使用说明|有问题先看我</button>
           <button type="button" onClick={() => setOpenPanel("keys")}><Icon name="keyboard" />按键设置</button>
+          <button type="button" onClick={() => setOpenPanel("close-settings")} title="设置点击关闭按钮时的默认行为"><Icon name="tray" />关闭：{closeActionLabels[config.closeAction]}</button>
           <button type="button" onClick={() => setOpenPanel("diagnostics")} title="后端、热键、输入与环境自检，支持导出诊断包"><Icon name="pulse" />诊断</button>
           <button className="check-update-button" type="button" onClick={() => void checkForUpdates(true)} disabled={updateBusy || updateNotice.phase === "checking"} title={`当前版本 ${formatVersion(appVersion)}`}>
             <Icon name="refresh" />{updateNotice.phase === "checking" ? "检查中" : "检查更新"}<small>{formatVersion(appVersion)}</small>
@@ -1368,6 +1495,48 @@ export default function App() {
             onBackendState={setBackend}
             onClose={() => setOpenPanel(null)}
           />
+        </AppDialog>
+      )}
+
+      {openPanel === "close" && (
+        <CloseConfirmDialog
+          running={running}
+          updateBusy={updateBusy}
+          onCancel={() => setOpenPanel(null)}
+          onConfirm={(choice, remember) => void handleConfirmClose(choice, remember)}
+        />
+      )}
+
+      {openPanel === "close-settings" && (
+        <AppDialog
+          title="关闭行为"
+          description="设置点击主窗口关闭按钮（或按 Alt+F4）时的默认动作。"
+          onClose={() => setOpenPanel(null)}
+        >
+          <div className="close-option-list" role="radiogroup" aria-label="关闭窗口默认行为">
+            {closeActionOptions.map((option) => {
+              const selected = config.closeAction === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`close-option-card${selected ? " selected" : ""}`}
+                  onClick={() => updateCloseAction(option.value)}
+                >
+                  <div>
+                    <strong>{option.title}</strong>
+                    <p>{option.description}</p>
+                  </div>
+                  {selected && <small>当前</small>}
+                </button>
+              );
+            })}
+          </div>
+          <div className="dialog-actions">
+            <button className="button primary" type="button" onClick={() => setOpenPanel(null)}>完成</button>
+          </div>
         </AppDialog>
       )}
     </div>
